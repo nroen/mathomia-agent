@@ -74,7 +74,7 @@ echo "📟 Parsing memory sticks details..."
 MEMORY_JSON_ARRAY=""
 
 in_device=false
-size=""; locator=""; vendor=""; speed=""; type=""; serial=""; part=""
+size=""; locator=""; vendor=""; speed=""; type=""; serial=""; part=""; ff=""
 
 process_current_device() {
     if [ "$in_device" = true ] && [ ! -z "$size" ] && [ "$size" != "No Module Installed" ]; then
@@ -100,12 +100,14 @@ process_current_device() {
           --arg spd "$speed" \
           --arg size "$SIZE_BYTES" \
           --arg type "$type" \
+          --arg ff "$ff" \
           --arg sn "$serial" \
           --arg pn "$part" \
           '{
             model: ("RAM Stick (" + $loc + ")"),
             vendor: $ven,
             type: $type,
+            form_factor: (if $ff == "" or $ff == "Unknown" then null else $ff end),
             speed: $spd,
             size_bytes: ($size | tonumber),
             serial_number: (if $sn == "" then null else $sn end),
@@ -125,7 +127,7 @@ while IFS= read -r line; do
     if [[ "$line" =~ "Memory Device" ]]; then
         process_current_device
         in_device=true
-        size=""; locator=""; vendor=""; speed=""; type=""; serial=""; part=""
+        size=""; locator=""; vendor=""; speed=""; type=""; serial=""; part=""; ff=""
         continue
     fi
 
@@ -140,6 +142,7 @@ while IFS= read -r line; do
         [[ "$line" =~ Manufacturer: ]] && vendor=$(echo "$line" | cut -d: -f2 | xargs)
         [[ "$line" =~ Speed: && ("$line" =~ "MT/s" || "$line" =~ "MHz") ]] && speed=$(echo "$line" | cut -d: -f2 | xargs)
         [[ "$line" =~ Type: && ! "$line" =~ "Error" ]] && type=$(echo "$line" | cut -d: -f2 | xargs)
+        [[ "$line" =~ "Form Factor:" ]] && ff=$(echo "$line" | cut -d: -f2 | xargs)
         [[ "$line" =~ "Serial Number:" ]] && serial=$(echo "$line" | cut -d: -f2 | xargs)
         [[ "$line" =~ "Part Number:" ]] && part=$(echo "$line" | cut -d: -f2 | xargs)
     fi

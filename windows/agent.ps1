@@ -1,6 +1,6 @@
 
 # --- Konfigurasjon ---
-$AGENT_VERSION = "1.0.0"
+$AGENT_VERSION = "1.1.0"
 $COMMIT_HASH   = "main"
 $ENDPOINT_URL  = "https://mathomia-worker.nrcignis.workers.dev" # Direkte her
 
@@ -37,7 +37,7 @@ $processors = @(@{
 
 # Memory (Brikke-detaljer og total_ram_bytes)
 $ramBytes = 0
-$memoryChips = Get-CimInstance -ClassName Win32_PhysicalMemory | ForEach-Object {
+$memoryChips = @(Get-CimInstance -ClassName Win32_PhysicalMemory | ForEach-Object {
     $chipBytes = [int64]$_.Capacity
     $ramBytes += $chipBytes
     
@@ -46,24 +46,32 @@ $memoryChips = Get-CimInstance -ClassName Win32_PhysicalMemory | ForEach-Object 
     if ($_.MemoryType -eq 26 -or $_.Speed -gt 4000) { $memType = "DDR5" }
     elseif ($_.MemoryType -eq 24) { $memType = "DDR3" }
 
+    # Win32_PhysicalMemory.FormFactor: 8 = DIMM (full-size), 12 = SODIMM
+    $formFactor = switch ([int]$_.FormFactor) {
+        8  { "DIMM" }
+        12 { "SO-DIMM" }
+        default { $null }
+    }
+
     @{
         model         = $_.PartNumber.Trim()
         vendor        = $_.Manufacturer.Trim()
         type          = $memType
+        form_factor   = $formFactor
         speed         = "$($_.Speed) MHz"
         size          = $chipBytes  # <--- NÅ: Rå bytes som rent tall (Int64)
         serial_number = $_.SerialNumber.Trim()
         part_number   = $_.PartNumber.Trim()
     }
-}
+})
 
-$disks = Get-CimInstance -ClassName Win32_DiskDrive | ForEach-Object {
+$disks = @(Get-CimInstance -ClassName Win32_DiskDrive | ForEach-Object {
     @{ device_id = $_.DeviceID; model = $_.Model.Trim(); size_bytes = $_.Size; vendor = $_.Manufacturer }
-}
+})
 
-$graphics = Get-CimInstance -ClassName Win32_VideoController | ForEach-Object {
+$graphics = @(Get-CimInstance -ClassName Win32_VideoController | ForEach-Object {
     @{ model = $_.Name.Trim(); vendor = $_.AdapterCompatibility.Trim() }
-}
+})
 
 $hardwareJson = @{
     motherboard = $motherboard; processors = $processors; memory = $memoryChips; disks = $disks; graphics = $graphics; os_detail = $osName
