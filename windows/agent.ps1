@@ -67,8 +67,27 @@ $memoryChips = @(Get-CimInstance -ClassName Win32_PhysicalMemory | ForEach-Objec
     }
 })
 
+$physicalDisks = @{}
+try {
+    Get-PhysicalDisk -ErrorAction SilentlyContinue | ForEach-Object {
+        $physicalDisks[[int]$_.DeviceId] = $_
+    }
+} catch { }
+
 $disks = @(Get-CimInstance -ClassName Win32_DiskDrive | ForEach-Object {
-    @{ device_id = $_.DeviceID; model = $_.Model.Trim(); size_bytes = $_.Size; vendor = $_.Manufacturer }
+    $index = if ($_.DeviceID -match 'PHYSICALDRIVE(\d+)') { [int]$Matches[1] } else { $null }
+    $pd = if ($index -ne $null) { $physicalDisks[$index] } else { $null }
+    $busType = if ($pd) { [string]$pd.BusType } else { $null }
+    $mediaType = if ($pd) { [string]$pd.MediaType } else { $null }
+
+    # Prefer bus/media type from Get-PhysicalDisk (NVMe / SSD / HDD), fall back to interface.
+    $diskType = $null
+    if ($busType -eq "NVMe") { $diskType = "NVMe" }
+    elseif ($mediaType -eq "SSD") { $diskType = "SSD" }
+    elseif ($mediaType -eq "HDD") { $diskType = "HDD" }
+    elseif ($_.InterfaceType -eq "USB") { $diskType = "USB" }
+
+    @{ device_id = $_.DeviceID; model = $_.Model.Trim(); size_bytes = $_.Size; vendor = $_.Manufacturer; type = $diskType; bus_type = $busType; media_type = $mediaType }
 })
 
 $graphics = @(Get-CimInstance -ClassName Win32_VideoController | ForEach-Object {
