@@ -1,7 +1,9 @@
 
 # --- Konfigurasjon ---
 $AGENT_VERSION = "1.1.0"
-$COMMIT_HASH   = "main"
+# Content hash of this script = reliable stamp for which script reported the data
+# (avoids manual version bumps when the self-updating runner pulls a new copy).
+$COMMIT_HASH   = if ($PSCommandPath -and (Test-Path $PSCommandPath)) { (Get-FileHash -Algorithm SHA256 -Path $PSCommandPath).Hash.Substring(0, 7).ToLower() } else { "unknown" }
 $ENDPOINT_URL  = "https://mathomia-worker.nrcignis.workers.dev" # Direkte her
 
 # --- 1. Grunndata ---
