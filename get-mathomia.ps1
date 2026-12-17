@@ -46,11 +46,37 @@ if ($localAgent -and (Test-Path $localAgent)) {
 }
 
 
-# 5. Opprett Windows Scheduled Task
+# 5. Lag en kjører som henter nyeste agent.ps1 fra GitHub ved hver kjøring
+Write-Host "[2/3] Lager auto-oppdaterende kjører (run.ps1)..." -ForegroundColor Cyan
+$runnerPath = Join-Path $INSTALL_DIR "run.ps1"
+$runnerScript = @'
+# Mathomia agent runner: laster ned nyeste agent.ps1 fra GitHub og kjører den.
+$agentUrl  = "https://raw.githubusercontent.com/nroen/mathomia-agent/main/windows/agent.ps1"
+$agentPath = Join-Path $PSScriptRoot "agent.ps1"
+$tmpPath   = "$agentPath.new"
+
+try {
+    Invoke-WebRequest -Uri $agentUrl -OutFile $tmpPath -UseBasicParsing -TimeoutSec 30
+    $content = Get-Content -Raw -Path $tmpPath
+    if ($content -match "hardware_json" -and $content -match "ENDPOINT_URL") {
+        Move-Item -Path $tmpPath -Destination $agentPath -Force
+    } else {
+        Remove-Item $tmpPath -Force -ErrorAction SilentlyContinue
+    }
+} catch {
+    Remove-Item $tmpPath -Force -ErrorAction SilentlyContinue
+}
+
+& $agentPath
+'@
+Set-Content -Path $runnerPath -Value $runnerScript -Force
+
+# 6. Opprett Windows Scheduled Task
 Write-Host "[3/3] Oppretter planlagt oppgave..." -ForegroundColor Cyan
 & schtasks.exe /delete /tn "MathomiaAgent" /f 2>$null
 
-$taskArgs = @("/create", "/tn", "MathomiaAgent", "/tr", "powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File 'C:\Program Files\MathomiaAgent\agent.ps1'", "/sc", "hourly", "/mo", "1", "/ru", "SYSTEM", "/f")
+$taskCommand = "powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$runnerPath`""
+$taskArgs = @("/create", "/tn", "MathomiaAgent", "/tr", $taskCommand, "/sc", "hourly", "/mo", "1", "/ru", "SYSTEM", "/f")
 & schtasks.exe $taskArgs
 
 if ($LASTEXITCODE -eq 0) {

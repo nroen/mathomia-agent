@@ -25,17 +25,51 @@ INSTALL_DIR="/usr/local/bin/mathomia"
 mkdir -p "$INSTALL_DIR"
 
 echo "📥 Henter alt-i-ett-agenten fra GitHub..."
-curl -sSL "https://raw.githubusercontent.com/nroen/mathomia-agent/release/agent.sh" -o /usr/local/bin/mathomia/agent.sh
+curl -sSL "https://raw.githubusercontent.com/nroen/mathomia-agent/release/agent.sh" -o "$INSTALL_DIR/agent.sh"
 chmod +x "$INSTALL_DIR/agent.sh"
 
+# Wrapper som henter nyeste agent fra release-branchen ved hver kjøring.
+# Da rulles nye agenter ut automatisk ved neste cron-kjøring, uten manuell
+# oppdatering av maskinene. Faller tilbake på lokal kopi hvis nedlasting feiler.
+cat > "$INSTALL_DIR/run.sh" <<'AGENT_RUNNER_EOF'
+#!/bin/bash
+AGENT_URL="https://raw.githubusercontent.com/nroen/mathomia-agent/release/agent.sh"
+AGENT_PATH="/usr/local/bin/mathomia/agent.sh"
+TMP_PATH="${AGENT_PATH}.new"
+
+# Hindre overlappende kjøringer (to samtidige agenter mot samme Worker).
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/var/lock/mathomia-agent.lock
+  flock -n 9 || exit 0
+fi
+
+if curl -fsSL --max-time 30 "$AGENT_URL" -o "$TMP_PATH"; then
+  if bash -n "$TMP_PATH" 2>/dev/null; then
+    chmod +x "$TMP_PATH"
+    mv "$TMP_PATH" "$AGENT_PATH"
+  else
+    rm -f "$TMP_PATH"
+  fi
+else
+  rm -f "$TMP_PATH"
+fi
+
+exec bash "$AGENT_PATH"
+AGENT_RUNNER_EOF
+chmod +x "$INSTALL_DIR/run.sh"
+
 echo "⏰ Setter opp cron-jobb (Kjører hver time)..."
-CRON_JOB="0 * * * * /usr/local/bin/mathomia/agent.sh > /var/log/mathomia-agent.log 2>&1"
-(crontab -l 2>/dev/null | grep -F "$INSTALL_DIR/agent.sh") && echo "ℹ️  Cron-jobben er allerede konfigurert." || (crontab -l 2>/dev/null; echo "$CRON_JOB") | crontab -
+CRON_JOB="0 * * * * /usr/local/bin/mathomia/run.sh > /var/log/mathomia-agent.log 2>&1"
+{
+  crontab -l 2>/dev/null | grep -v -F "$INSTALL_DIR/agent.sh" | grep -v -F "$INSTALL_DIR/run.sh"
+  echo "$CRON_JOB"
+} | crontab -
 
 echo "🚀 Kjører første maskinvareskanning umiddelbart..."
-bash "$INSTALL_DIR/agent.sh"
+bash "$INSTALL_DIR/run.sh"
 
 echo "===================================================="
 echo " 🎉 Installasjonen er fullført!"
 echo " 🕵️‍♂️ Agenten skanner maskinvaren og sender status hver time."
+echo " 🔄 Agenten oppdaterer seg selv fra release-branchen ved hver kjøring."
 echo "===================================================="

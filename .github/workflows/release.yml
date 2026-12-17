@@ -22,9 +22,9 @@ jobs:
           
           echo "Setter versjon til: $FULL_VERSION"
           
-          # Endrer filen kun i det midlertidige bygget på GitHub-serveren
-          sed -i "s/AGENT_VERSION=\"DEV-BUILD\"/AGENT_VERSION=\"$FULL_VERSION\"/g" linux/agent.sh
-          sed -i "s/COMMIT_HASH=\"local\"/COMMIT_HASH=\"$SHA_SHORT\"/g" linux/agent.sh
+          # Sett versjon og commit-hash på agenten i det midlertidige bygget
+          sed -i -E "s|^AGENT_VERSION=\"[^\"]*\"|AGENT_VERSION=\"$FULL_VERSION\"|" linux/agent.sh
+          sed -i -E "s|^COMMIT_HASH=\"[^\"]*\"|COMMIT_HASH=\"$SHA_SHORT\"|" linux/agent.sh
 
       - name: Push ferdig skript til release-branch (uten å forstyrre main)
         uses: JamesIves/github-pages-deploy-action@v4

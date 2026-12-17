@@ -8,8 +8,8 @@ WORKER_URL="https://mathomia-worker.nrcignis.workers.dev"
 SERVER_NAME=$(hostname | xargs)
 
 # Version info (Automated via GitHub Actions)
-AGENT_VERSION="2026.05.30-be01434"
-COMMIT_HASH="be01434"
+AGENT_VERSION="DEV-BUILD"
+COMMIT_HASH="local"
 
 echo "============================================="
 echo " 🐧 Mathomia Linux Agent ($AGENT_VERSION)"
