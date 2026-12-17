@@ -40,23 +40,31 @@ if ($MyInvocation.MyCommand.Path -and (Test-Path $MyInvocation.MyCommand.Path)) 
 if ($localAgent -and (Test-Path $localAgent)) {
     Copy-Item -Path $localAgent -Destination (Join-Path $INSTALL_DIR "agent.ps1") -Force
 } else {
-    Write-Host "Kjører online installasjon, henter agent.ps1 fra GitHub..." -ForegroundColor Yellow
-    $githubAgentUrl = "https://raw.githubusercontent.com/nroen/mathomia-agent/main/windows/agent.ps1"
-    Invoke-WebRequest -Uri $githubAgentUrl -OutFile (Join-Path $INSTALL_DIR "agent.ps1") -UseBasicParsing
+    Write-Host "Kjører online installasjon, henter agent.ps1 fra Cloudflare..." -ForegroundColor Yellow
+    try {
+        Invoke-WebRequest -Uri "https://agent.mathomia.com/agent/windows" -OutFile (Join-Path $INSTALL_DIR "agent.ps1") -UseBasicParsing
+    } catch {
+        Invoke-WebRequest -Uri "https://raw.githubusercontent.com/nroen/mathomia-agent/main/windows/agent.ps1" -OutFile (Join-Path $INSTALL_DIR "agent.ps1") -UseBasicParsing
+    }
 }
 
 
-# 5. Lag en kjører som henter nyeste agent.ps1 fra GitHub ved hver kjøring
+# 5. Lag en kjører som henter nyeste agent.ps1 fra Cloudflare ved hver kjøring
 Write-Host "[2/3] Lager auto-oppdaterende kjører (run.ps1)..." -ForegroundColor Cyan
 $runnerPath = Join-Path $INSTALL_DIR "run.ps1"
 $runnerScript = @'
-# Mathomia agent runner: laster ned nyeste agent.ps1 fra GitHub og kjører den.
-$agentUrl  = "https://raw.githubusercontent.com/nroen/mathomia-agent/main/windows/agent.ps1"
+# Mathomia agent runner: laster ned nyeste agent.ps1 fra Cloudflare og kjører den.
+$agentUrl  = "https://agent.mathomia.com/agent/windows"
+$fallbackUrl = "https://raw.githubusercontent.com/nroen/mathomia-agent/main/windows/agent.ps1"
 $agentPath = Join-Path $PSScriptRoot "agent.ps1"
 $tmpPath   = "$agentPath.new"
 
 try {
-    Invoke-WebRequest -Uri $agentUrl -OutFile $tmpPath -UseBasicParsing -TimeoutSec 30
+    try {
+        Invoke-WebRequest -Uri $agentUrl -OutFile $tmpPath -UseBasicParsing -TimeoutSec 30
+    } catch {
+        Invoke-WebRequest -Uri $fallbackUrl -OutFile $tmpPath -UseBasicParsing -TimeoutSec 30
+    }
     $content = Get-Content -Raw -Path $tmpPath
     if ($content -match "hardware_json" -and $content -match "ENDPOINT_URL") {
         Move-Item -Path $tmpPath -Destination $agentPath -Force

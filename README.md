@@ -13,7 +13,35 @@ to the machines.
 ## Install
 
 Public installer page: `https://agent.mathomia.com` (served by
-`mathomia-installer-page`).
+`nroen/mathomia-installer-page`). The Worker reads artifacts from the
+`mathomia-agents` R2 bucket and falls back to raw GitHub files if missing.
+
+### Distribution
+
+Every push to `main` that touches `linux/agent.sh`, `windows/agent.ps1` or an
+installer runs `.github/workflows/publish.yml`, which builds version stamped
+artifacts and uploads them to Cloudflare R2 (bucket `mathomia-agents`):
+
+| Path | Meaning |
+| --- | --- |
+| `https://agent.mathomia.com/linux` | latest Linux installer |
+| `https://agent.mathomia.com/win` | latest Windows installer |
+| `https://agent.mathomia.com/agent/linux` | latest Linux agent (self-update URL) |
+| `https://agent.mathomia.com/agent/windows` | latest Windows agent (self-update URL) |
+| `https://agent.mathomia.com/agent/linux?v=<version>` | pinned Linux agent, immutable cache |
+| `https://agent.mathomia.com/agent/windows?v=<sha7>` | pinned Windows agent, immutable cache |
+| `https://agent.mathomia.com/manifest.json` | current versions, sha256 and publish time |
+
+R2 layout: `linux/agent.sh`, `linux/versions/<version>/agent.sh`,
+`windows/agent.ps1`, `windows/versions/<sha7>/agent.ps1`,
+`install/linux.sh`, `install/windows.ps1`, `manifest.json`.
+
+The installed runners fetch the latest agent from
+`agent.mathomia.com/agent/{linux,windows}` and fall back to GitHub raw if
+Cloudflare is unreachable. Moving or renaming GitHub repos therefore does not
+break existing agents — only CI publishing needs to be updated. The legacy
+`release` branch (`.github/workflows/release.yml`) is kept so old installs that
+still point at GitHub keep updating until they re-run the installer.
 
 **Linux (root):**
 ```bash
